@@ -71,7 +71,7 @@ export async function uploadImage(prevState: unknown, formData: FormData) {
   }
 
   const [car] = await db
-    .select({ id: cars.id })
+    .select({ id: cars.id, image_url: cars.image_url })
     .from(cars)
     .where(
       canUpdateAny
@@ -136,9 +136,21 @@ export async function uploadImage(prevState: unknown, formData: FormData) {
       })
       .returning();
 
+    if (!car.image_url) {
+      await db
+        .update(cars)
+        .set({
+          image_url: imageData.image_url,
+          updated_at: new Date().toISOString(),
+        })
+        .where(eq(cars.id, car.id));
+    }
+
     revalidatePath(`/dashboard/cars/${validatedFields.data.car_id}`);
     revalidatePath(`/staff/cars/${validatedFields.data.car_id}`);
     revalidatePath(`/cars/${validatedFields.data.car_id}`);
+    revalidatePath("/cars");
+    revalidatePath("/");
 
     return {
       status: 200,

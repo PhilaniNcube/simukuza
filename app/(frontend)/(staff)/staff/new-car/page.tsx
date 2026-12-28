@@ -21,8 +21,8 @@ export default function StaffNewCarPage() {
         <h1 className="text-2xl font-bold text-gray-900">Add New Vehicle</h1>
         <p className="text-sm text-muted-foreground">
           Vehicles listed by Simukuza staff or the site owner publish live
-          immediately. After saving, you&apos;ll be taken to the editor to add
-          photos and features.
+          immediately. Upload photos right here — after saving, you&apos;ll be
+          taken to the editor to manage additional photos and features.
         </p>
       </div>
       <Suspense fallback={<NewCarFormSkeleton />}>
