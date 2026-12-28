@@ -44,7 +44,7 @@ async function ArticleBody({ slug }: { slug: string }) {
   return (
     <article>
       <Link
-        href="/services/ratings"
+        href="/articles"
         className="text-sm font-medium text-accent hover:text-accent-foreground"
       >
         &larr; Back to News &amp; Reviews

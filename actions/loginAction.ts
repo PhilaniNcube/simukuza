@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
@@ -29,6 +30,8 @@ export async function loginAction(prevState: unknown, formData: FormData) {
       },
       headers: await headers(),
     });
+
+    revalidatePath("/", "layout");
 
     return {
       status: 200,

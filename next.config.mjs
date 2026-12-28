@@ -42,6 +42,15 @@ const nextConfig = {
     qualities: [75, 100],
     remotePatterns,
   },
+  async redirects() {
+    return [
+      {
+        source: "/services/ratings",
+        destination: "/articles",
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default withPayload(nextConfig);

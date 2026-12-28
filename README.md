@@ -117,7 +117,7 @@ local uploads in `./media` (gitignored).
 ## Content management (Payload CMS)
 
 The News & Reviews and Car Help & Advice sections on the home page,
-`/services/ratings` and `/articles/[slug]` are powered by Payload, running inside
+`/articles` and `/articles/[slug]` are powered by Payload, running inside
 the same Next.js app at `/admin` and backed by the same Turso database.
 
 Payload's own tables (`cms_users`, `cms_users_sessions`, `media`, `articles`,

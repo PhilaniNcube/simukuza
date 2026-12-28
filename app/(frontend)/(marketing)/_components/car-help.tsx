@@ -36,14 +36,14 @@ const CarHelp = async () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2 mt-2 gap-6">
           <div className="bg-white rounded-lg overflow-hidden shadow-lg hover:shadow-xl transition-shadow duration-300 row-span-2 col-span-2 @container">
             <Link href={`/articles/${featured.slug}`}>
-              <div className="relative aspect-video bg-gray-200">
+              <div className="relative aspect-video w-full overflow-hidden bg-gray-200">
                 {featuredImage ? (
                   <Image
-                    width={1000}
-                    height={1000}
+                    fill
                     src={featuredImage}
                     alt={getMediaAlt(featured.coverImage, featured.title)}
-                    className="object-cover w-full rounded-lg @md:aspect-video"
+                    className="object-cover"
+                    sizes="(min-width: 1024px) 66vw, 100vw"
                   />
                 ) : null}
               </div>
@@ -75,18 +75,16 @@ const CarHelp = async () => {
                   href={`/articles/${item.slug}`}
                   className="bg-white rounded-lg group overflow-hidden shadow-lg hover:shadow-xl transition-shadow duration-300 @container"
                 >
-                  <div className="relative h-full bg-gray-200 ">
+                  <div className="relative aspect-video w-full overflow-hidden bg-gray-200">
                     {imageUrl ? (
                       <Image
-                        width={1000}
-                        height={1000}
+                        fill
                         src={imageUrl}
                         alt={getMediaAlt(item.coverImage, item.title)}
-                        className="object-cover w-full aspect-video h-full rounded-lg"
+                        className="object-cover"
+                        sizes="(min-width: 1024px) 33vw, 100vw"
                       />
-                    ) : (
-                      <div className="aspect-video w-full" />
-                    )}
+                    ) : null}
                     <div className="hidden group-hover:absolute group-hover:bg-slate-600/15 transition-all duration-150 inset-0 group-hover:flex justify-start items-end py-2">
                       <div className="bg-accent-foreground text-white px-4 py-2 rounded-r-2xl">
                         <p>{item.title}</p>
@@ -99,7 +97,7 @@ const CarHelp = async () => {
             <Separator className="w-full mb-3 text-accent bg-accent" />
             <div>
               <Link
-                href="/services/ratings"
+                href="/articles"
                 className="text-accent font-semibold hover:text-accent-foreground text-xl md:text-2xl"
                 aria-description="More News & Reviews"
               >

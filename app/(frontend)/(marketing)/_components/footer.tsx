@@ -163,8 +163,8 @@ const Footer = () => {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/services/ratings" className="text-white">
-                    Ratings & Reviews
+                  <Link href="/articles" className="text-white">
+                    News &amp; Reviews
                   </Link>
                 </li>
                 <li>

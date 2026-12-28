@@ -1,40 +1,35 @@
 import { ReactNode, Suspense } from "react";
-import { connection } from "next/server";
-import Header from "./_components/header";
-import Footer from "./_components/footer";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { getCurrentUser } from "@/lib/auth-server";
-
-async function HeaderWithUser() {
-  await connection();
-  const user = await getCurrentUser();
-
-  return (
-    <Header
-      user={
-        user
-          ? {
-              id: user.id,
-              name: user.name,
-              email: user.email,
-              image: user.image,
-            }
-          : null
-      }
-    />
-  );
-}
+import Footer from "./_components/footer";
+import {
+  DesktopAccountActions,
+  DesktopAccountActionsSkeleton,
+  MobileAccountActions,
+  MobileAccountActionsSkeleton,
+} from "./_components/header/account-actions";
+import { SiteHeader } from "./_components/header/site-header";
 
 const MarketingLayout = ({ children }: { children: ReactNode }) => {
   return (
     <NuqsAdapter>
-      <section>
-        <Suspense fallback={<Header user={null} />}>
-          <HeaderWithUser />
-        </Suspense>
-        {children}
+      <div className="flex min-h-dvh flex-col">
+        <SiteHeader
+          desktopAccountSlot={
+            <Suspense fallback={<DesktopAccountActionsSkeleton />}>
+              <DesktopAccountActions />
+            </Suspense>
+          }
+          mobileAccountSlot={
+            <Suspense fallback={<MobileAccountActionsSkeleton />}>
+              <MobileAccountActions />
+            </Suspense>
+          }
+        />
+        <main id="main-content" className="flex-1">
+          {children}
+        </main>
         <Footer />
-      </section>
+      </div>
     </NuqsAdapter>
   );
 };
