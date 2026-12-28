@@ -1,22 +1,47 @@
+import { withPayload } from "@payloadcms/next/withPayload";
+
+const r2PublicUrl = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
+
+let r2Hostname;
+try {
+  if (r2PublicUrl) {
+    r2Hostname = new URL(r2PublicUrl).hostname;
+  }
+} catch {
+  r2Hostname = undefined;
+}
+
+const remotePatterns = [
+  {
+    protocol: "https",
+    hostname: "utfs.io",
+  },
+  {
+    protocol: "https",
+    hostname: "**.r2.dev",
+  },
+];
+
+if (r2Hostname && !remotePatterns.some((pattern) => pattern.hostname === r2Hostname)) {
+  remotePatterns.push({
+    protocol: "https",
+    hostname: r2Hostname,
+  });
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
   experimental: {
     serverActions: {
-      bodySizeLimit: "2mb",
+      bodySizeLimit: "12mb",
     },
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "agdxtilhlswciswxjeqt.supabase.co",
-      },
-      {
-        protocol: "https",
-        hostname: "utfs.io",
-      },
-    ],
+    qualities: [75, 100],
+    remotePatterns,
   },
 };
 
-export default nextConfig;
+export default withPayload(nextConfig);

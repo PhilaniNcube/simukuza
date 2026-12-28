@@ -1,156 +1,224 @@
-import { createClient } from "@/utils/supabase/server";
+import { and, desc, eq, gte, inArray, like, lte } from "drizzle-orm";
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { carFeatures, carImages, cars } from "@/lib/db/schema";
+import { getSession } from "@/lib/auth-server";
+import { getPublicImageUrl } from "@/lib/storage";
 
 export async function getCars() {
-  const supabase = await createClient();
+  await connection();
 
-  const { data, error } = await supabase.from("cars").select("*").eq("sold", false);
-
-  if (error || !data || data.length === 0) {
-    return []
+  try {
+    return await db.select().from(cars).where(eq(cars.sold, false));
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch cars:", error);
+    return [];
   }
+}
 
-  return data;
+export async function getCarsWithImages(limit?: number) {
+  await connection();
+
+  try {
+    const availableCars = await db
+      .select()
+      .from(cars)
+      .where(eq(cars.sold, false))
+      .orderBy(desc(cars.created_at))
+      .limit(limit ?? 1000);
+
+    if (availableCars.length === 0) {
+      return { cars: [], carImages: [] };
+    }
+
+    const images = await db
+      .select()
+      .from(carImages)
+      .where(
+        inArray(
+          carImages.car_id,
+          availableCars.map((car) => car.id)
+        )
+      );
+
+    return { cars: availableCars, carImages: images };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch cars with images:", error);
+    return { cars: [], carImages: [] };
+  }
 }
 
 export async function getMyCars() {
-  const supabase = await createClient();
+  await connection();
 
-  const userData = await supabase.auth.getUser();
+  try {
+    const session = await getSession();
 
-  if (!userData || !userData.data.user) {
+    if (!session) {
+      return [];
+    }
+
+    const myCars = await db
+      .select()
+      .from(cars)
+      .where(eq(cars.user_id, session.user.id))
+      .orderBy(desc(cars.created_at));
+
+    if (myCars.length === 0) {
+      return [];
+    }
+
+    const ids = myCars.map((car) => car.id);
+
+    const [images, features] = await Promise.all([
+      db.select().from(carImages).where(inArray(carImages.car_id, ids)),
+      db.select().from(carFeatures).where(inArray(carFeatures.car_id, ids)),
+    ]);
+
+    return myCars.map((car) => ({
+      ...car,
+      car_images: images.filter((image) => image.car_id === car.id),
+      car_features: features.filter((feature) => feature.car_id === car.id),
+    }));
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch user cars:", error);
     return [];
   }
-
-  const { data, error } = await supabase
-    .from("cars")
-    .select("*,car_images(image_url), car_features(feature)").eq("user_id", userData.data.user.id).order("created_at", {ascending: false});
-
-  if (error || !data || data.length === 0) {
-    return []
-  }
-
-  return data;
-
 }
 
-export async function getCar(id:number) {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase.from("cars").select("*").eq("id", id);
-
-  if (error || !data || data.length === 0) {
-    return null
-  }
-
-  return data[0];
-}
-
-export async function getCarWithImages(id:number) {
-
-  const supabase = await createClient();
-
-  const car = await supabase.rpc("get_car_details", {p_car_id: id});
-
-  console.log("Car",car.data);
-  if (!car.data || car.error) {
+export async function getCar(id: number) {
+  if (!Number.isFinite(id)) {
     return null;
   }
 
+  await connection();
 
-  return car.data[0];
+  try {
+    const [car] = await db.select().from(cars).where(eq(cars.id, id)).limit(1);
+    return car ?? null;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch car:", error);
+    return null;
+  }
+}
 
+export async function getCarWithImages(id: number) {
+  if (!Number.isFinite(id)) {
+    return null;
+  }
+
+  await connection();
+
+  try {
+    const [car] = await db.select().from(cars).where(eq(cars.id, id)).limit(1);
+
+    if (!car) {
+      return null;
+    }
+
+    const [images, features] = await Promise.all([
+      db
+        .select({ image_url: carImages.image_url })
+        .from(carImages)
+        .where(eq(carImages.car_id, id)),
+      db
+        .select({ feature: carFeatures.feature })
+        .from(carFeatures)
+        .where(eq(carFeatures.car_id, id)),
+    ]);
+
+    return {
+      ...car,
+      images: images.map((image) => image.image_url),
+      features: features.map((feature) => feature.feature),
+    };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch car details:", error);
+    return null;
+  }
+}
+
+async function getCarsByCondition(condition: string) {
+  await connection();
+
+  try {
+    const rows = await db
+      .select()
+      .from(cars)
+      .where(and(eq(cars.condition, condition), eq(cars.sold, false)));
+
+    if (rows.length === 0) {
+      return { cars: [], count: 0 };
+    }
+
+    const images = await db
+      .select({ car_id: carImages.car_id, image_url: carImages.image_url })
+      .from(carImages)
+      .where(
+        inArray(
+          carImages.car_id,
+          rows.map((car) => car.id)
+        )
+      );
+
+    return {
+      cars: rows.map((car) => ({
+        ...car,
+        image_url: images
+          .filter((image) => image.car_id === car.id)
+          .map((image) => image.image_url),
+      })),
+      count: rows.length,
+    };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch cars by condition:", error);
+    return { cars: [], count: 0 };
+  }
 }
 
 export async function getNewCars() {
-const supabase = await createClient();
-
-const {data, error, count} = await supabase.rpc("get_cars_by_condition", {p_condition: "new"});
-
-if (error || !data || data.length === 0) {
-  return {
-    cars: [],
-    count: 0
-  }
-}
-
-return {
-  cars: data,
-  count
-}
-
+  return getCarsByCondition("new");
 }
 
 export async function getUsedCars() {
-  const supabase = await createClient();
-
-  const {data, error, count} = await supabase.rpc("get_cars_by_condition", {p_condition: "used"});
-
-  if (error || !data || data.length === 0) {
-    return {
-      cars: [],
-      count: 0
-    }
-  }
-
-  return {
-    cars: data,
-    count
-  }
-
+  return getCarsByCondition("used");
 }
 
 export async function getRecentImports() {
-  const supabase = await createClient();
-
-  const {data, error, count} = await supabase.rpc("get_cars_by_condition", {p_condition: "recent_import"});
-
-  if (error || !data || data.length === 0) {
-    return {
-      cars: [],
-      count: 0
-    }
-  }
-
-  return {
-    cars: data,
-    count
-  }
-
+  return getCarsByCondition("recent_import");
 }
 
-
-export async function getCarImages(carId:number) {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("car_images")
-    .select("image_url")
-    .eq("car_id", carId);
-
-  if (error || !data || data.length === 0) {
+export async function getCarImages(carId: number) {
+  if (!Number.isFinite(carId)) {
     return [];
   }
 
-  // Map the array of objects to array of strings
+  await connection();
 
-  return data.map((image) => image.image_url);
+  try {
+    const images = await db
+      .select({ image_url: carImages.image_url })
+      .from(carImages)
+      .where(eq(carImages.car_id, carId));
+
+    return images.map((image) => image.image_url);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch car images:", error);
+    return [];
+  }
 }
 
-
-export const getPublicUrl = async (path:string) => {
-
-  const supabase = await createClient();
-
-  const { data } = await supabase.storage.from("car_images").getPublicUrl(path);
-
-  if(!data) {
-    return null;
-  }
-
-  return data.publicUrl;
-
+export const getPublicUrl = async (path: string) => {
+  return getPublicImageUrl(path);
 };
-
 
 export async function searchCars(
   min_price: string,
@@ -163,39 +231,61 @@ export async function searchCars(
   model: string,
   condition: string | undefined
 ) {
-  const supabase = await createClient();
+  await connection();
 
   const year = new Date().getFullYear();
 
-  // parse the values that are strings to numbers
   const minPrice = Number(min_price) || 0;
   const maxPrice = Number(max_price) || 1000000;
   const minMileage = Number(min_mileage) || 0;
   const maxMileage = Number(max_mileage) || 1000000;
   const minYear = Number(min_year) || 0;
   const maxYear = Number(max_year) || year + 1;
-
   const conditionQuery = condition || "new";
 
+  try {
+    const rows = await db
+      .select()
+      .from(cars)
+      .where(
+        and(
+          like(cars.make, `%${make}%`),
+          like(cars.model, `%${model}%`),
+          gte(cars.price, minPrice),
+          lte(cars.price, maxPrice),
+          gte(cars.mileage, minMileage),
+          lte(cars.mileage, maxMileage),
+          gte(cars.year, minYear),
+          lte(cars.year, maxYear),
+          like(cars.condition, `%${conditionQuery}%`)
+        )
+      );
 
-  const { data, error } = await supabase
-    .from("cars")
-    .select("*,car_images(image_url), car_features(feature)")
-    .ilike("model", `%${model}%`)
-    .ilike("make", `%${make}%`)
-    .gte("price", minPrice)
-    .lte("price", maxPrice)
-    .gte("mileage", minMileage)
-    .lte("mileage", maxMileage)
-    .gte("year", minYear)
-    .lte("year", maxYear)
-    .ilike("condition", `%${conditionQuery}%`);
+    if (rows.length === 0) {
+      return [];
+    }
 
-  console.log({ data, error });
+    const ids = rows.map((car) => car.id);
 
-  if (error || !data || data.length === 0) {
+    const [images, features] = await Promise.all([
+      db
+        .select({ car_id: carImages.car_id, image_url: carImages.image_url })
+        .from(carImages)
+        .where(inArray(carImages.car_id, ids)),
+      db
+        .select({ car_id: carFeatures.car_id, feature: carFeatures.feature })
+        .from(carFeatures)
+        .where(inArray(carFeatures.car_id, ids)),
+    ]);
+
+    return rows.map((car) => ({
+      ...car,
+      car_images: images.filter((image) => image.car_id === car.id),
+      car_features: features.filter((feature) => feature.car_id === car.id),
+    }));
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to search cars:", error);
     return [];
   }
-
-  return data;
 }

@@ -1,12 +1,13 @@
 "use server";
 
-import { createClient } from "@/utils/supabase/server";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/lib/auth";
 
 export async function logout() {
-  const supabase = await createClient();
-
-  await supabase.auth.signOut();
+  await auth.api.signOut({
+    headers: await headers(),
+  });
 
   revalidatePath("/", "layout");
 }

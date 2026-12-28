@@ -14,7 +14,7 @@ import {
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
 import Link from "next/link"
-import DashboardItem from "@/app/(dashboard)/_components/dashboard-item"
+import DashboardItem from "@/app/(frontend)/(dashboard)/_components/dashboard-item"
 
 // This is sample data.
 const data = {

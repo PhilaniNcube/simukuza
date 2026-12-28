@@ -1,16 +1,24 @@
-import { createClient } from "@/utils/supabase/server";
-
+import { eq } from "drizzle-orm";
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { carFeatures } from "@/lib/db/schema";
 
 export async function getCarFeatures(car_id: number) {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase.from("car_features").select("*").eq("car_id", car_id);
-
-  if (error || !data) {
-    return []
+  if (!Number.isFinite(car_id)) {
+    return [];
   }
 
+  await connection();
 
-
-  return data;
+  try {
+    return await db
+      .select()
+      .from(carFeatures)
+      .where(eq(carFeatures.car_id, car_id));
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch car features:", error);
+    return [];
+  }
 }

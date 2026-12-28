@@ -1,13 +1,17 @@
-import { createClient } from "@/utils/supabase/server";
+import { asc } from "drizzle-orm";
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { carMakes } from "@/lib/db/schema";
 
 export async function getMakes() {
-  const supabase = await createClient();
+  await connection();
 
-  const { data, error } = await supabase.from("car_makes").select("*").order("name");
-
-  if (error || !data || data.length === 0) {
-    return []
+  try {
+    return await db.select().from(carMakes).orderBy(asc(carMakes.name));
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch car makes:", error);
+    return [];
   }
-
-  return data;
 }

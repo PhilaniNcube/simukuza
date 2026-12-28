@@ -26,7 +26,15 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
+.env
 .env*.local
+
+# local sqlite database
+local.db
+local.db-*
+
+# Payload local uploads (when Cloudflare R2 is disabled)
+/media
 
 # vercel
 .vercel

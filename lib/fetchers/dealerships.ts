@@ -1,30 +1,32 @@
 import "server-only";
-import { createClient } from "@/utils/supabase/server";
+
+import { eq } from "drizzle-orm";
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { dealerships } from "@/lib/db/schema";
+import { getSession } from "@/lib/auth-server";
 
 export async function getMyDealership() {
+  await connection();
 
-  const supabase = await createClient();
+  try {
+    const session = await getSession();
 
-  // get the user
-  const {data, error} = await supabase.auth.getUser();
+    if (!session) {
+      return null;
+    }
 
-  if (error) {
-    throw new Error(error.message);
-  }
+    const [dealership] = await db
+      .select()
+      .from(dealerships)
+      .where(eq(dealerships.profile_id, session.user.id))
+      .limit(1);
 
-  // get the dealership
-  const {data: dealership, error: dealershipError} = await supabase
-    .from("dealerships")
-    .select("*")
-    .eq("profile_id", data.user.id)
-    .single();
-
-    console.log(dealership);
-
-  if (dealershipError) {
+    return dealership ?? null;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch dealership:", error);
     return null;
   }
-
-  return dealership;
-
 }

@@ -1,37 +1,88 @@
 "use server";
 
-import { createClient } from "@/utils/supabase/server";
-import { updateCarImageSchema } from "@/utils/types";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { carImages, cars } from "@/lib/db/schema";
+import { getSession } from "@/lib/auth-server";
+import { deleteObject, uploadObject } from "@/lib/r2";
+import { newCarImageSchema } from "@/utils/types";
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 export async function uploadImage(prevState: unknown, formData: FormData) {
-  const supabase = await createClient();
+  const session = await getSession();
 
-  // get the file from the form data
-  const file = formData.get("file") as File;
-
-  // generate a unique name for the file
-  const fileName = crypto.randomUUID();
-
-  // upload the file to the server
-  const { data, error } = await supabase.storage
-    .from("car_images")
-    .upload(fileName, file);
-
-  if (error) {
+  if (!session) {
     return {
-      status: 500,
-      message: error.message,
+      status: 401,
+      error: "Unauthorized",
+      message: "You must be logged in to upload images",
     };
   }
 
-  // get the base url for the file from the server
-  // https://agdxtilhlswciswxjeqt.supabase.co/storage/v1/object/public/car_images/68e6ef23-b14e-4710-b421-ead69a47d290
+  const file = formData.get("file");
 
-  const validatedFields = updateCarImageSchema.safeParse({
-    id: formData.get("id"),
-    image_url: data.path,
+  if (!(file instanceof File) || file.size === 0) {
+    return {
+      status: 400,
+      error: "Invalid file",
+      message: "Please select an image to upload",
+    };
+  }
+
+  if (!file.type.startsWith("image/")) {
+    return {
+      status: 400,
+      error: "Invalid file",
+      message: "Only image files are allowed",
+    };
+  }
+
+  if (file.size > MAX_FILE_SIZE) {
+    return {
+      status: 400,
+      error: "Invalid file",
+      message: "Image must be smaller than 10 MB",
+    };
+  }
+
+  const carId = Number(formData.get("car_id"));
+
+  if (!Number.isInteger(carId)) {
+    return {
+      status: 400,
+      error: "Invalid car",
+      message: "Invalid car id",
+    };
+  }
+
+  const [car] = await db
+    .select({ id: cars.id })
+    .from(cars)
+    .where(and(eq(cars.id, carId), eq(cars.user_id, session.user.id)))
+    .limit(1);
+
+  if (!car) {
+    return {
+      status: 404,
+      error: "Not found",
+      message: "Car not found",
+    };
+  }
+
+  const extensionFromName = file.name.includes(".")
+    ? file.name.split(".").pop()?.toLowerCase()
+    : undefined;
+  const extension =
+    extensionFromName && /^[a-z0-9]+$/.test(extensionFromName)
+      ? `.${extensionFromName}`
+      : "";
+  const key = `car_images/${carId}/${crypto.randomUUID()}${extension}`;
+
+  const validatedFields = newCarImageSchema.safeParse({
     car_id: formData.get("car_id"),
+    image_url: key,
   });
 
   if (!validatedFields.success) {
@@ -42,45 +93,52 @@ export async function uploadImage(prevState: unknown, formData: FormData) {
     };
   }
 
-  const { data: userData, error: errorUserData } =
-    await supabase.auth.getUser();
+  try {
+    await uploadObject({
+      key,
+      body: new Uint8Array(await file.arrayBuffer()),
+      contentType: file.type,
+    });
+  } catch (error) {
+    console.error("R2 upload error:", error);
 
-  if (errorUserData || !userData.user) {
+    return {
+      status: 500,
+      error: "Storage error",
+      message:
+        error instanceof Error ? error.message : "Failed to upload image",
+    };
+  }
+
+  try {
+    const [imageData] = await db
+      .insert(carImages)
+      .values({
+        car_id: validatedFields.data.car_id,
+        image_url: validatedFields.data.image_url,
+      })
+      .returning();
+
+    revalidatePath(`/dashboard/cars/${validatedFields.data.car_id}`);
+
+    return {
+      status: 200,
+      image_url: imageData.image_url,
+      message: "Image uploaded successfully",
+    };
+  } catch (error) {
+    console.error("Insert car image error:", error);
+
+    // Clean up the orphaned object if the database write failed.
+    await deleteObject(key).catch((cleanupError) => {
+      console.error("Failed to clean up uploaded object:", cleanupError);
+    });
+
     return {
       status: 500,
       error: "Database error",
-      message: "An error occurred while trying to add a new car",
+      message:
+        error instanceof Error ? error.message : "Failed to save image",
     };
   }
-
-  // add the image to the car_images table
-  const { error: carImageError , data:imageData} = await supabase
-    .from("car_images")
-    .insert([
-      {
-        car_id: validatedFields.data.car_id,
-        image_url: validatedFields.data.image_url,
-      },
-    ])
-    .select("*")
-    .single();
-
-  if (carImageError) {
-    return {
-      status: 500,
-      message: carImageError.message,
-    };
-  }
-
-
-
-
-
-  revalidatePath(`/dashboard/cars/${validatedFields.data.car_id}`);
-
-  return {
-    status: 200,
-    image_url: imageData.image_url,
-    message: "Image uploaded successfully",
-  };
 }

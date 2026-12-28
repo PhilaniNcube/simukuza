@@ -24,7 +24,12 @@ export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;
 export const newCarSchema = z.object({
   make: z.string(),
   model: z.string(),
-  year: z.coerce.number().min(1885).max(new Date().getFullYear() + 1),
+  year: z.coerce
+    .number()
+    .min(1885)
+    .refine((year) => year <= new Date().getFullYear() + 1, {
+      message: "Year cannot be more than one year in the future",
+    }),
   mileage: z.coerce.number().min(0),
   price: z.coerce.number().min(0),
   description: z.string().min(10, 'Description must be at least 10 characters'),
@@ -43,7 +48,9 @@ export const updateCarSchema = z.object({
   year: z.coerce
     .number()
     .min(1885)
-    .max(new Date().getFullYear() + 1),
+    .refine((year) => year <= new Date().getFullYear() + 1, {
+      message: "Year cannot be more than one year in the future",
+    }),
   mileage: z.coerce.number().min(0),
   price: z.coerce.number().min(0),
   description: z.string().min(10, "Description must be at least 10 characters"),
@@ -109,6 +116,13 @@ export type UpdateCarFeatureFormValues = z.infer<typeof updateCarFeatureSchema>;
 
 
 export type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  image?: string | null;
+};
 
 
 export const newDealershipSchema = z.object({

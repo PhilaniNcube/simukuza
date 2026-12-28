@@ -1,15 +1,10 @@
 "use server";
 
-import { createClient } from "@/utils/supabase/server";
+import { headers } from "next/headers";
+import { auth } from "@/lib/auth";
 import { forgotPasswordSchema } from "@/utils/types";
 
-export async function forgotPassword(
-  prevState: unknown,
-  formData: FormData
-) {
-
-  const supabase = createClient();
-
+export async function forgotPassword(prevState: unknown, formData: FormData) {
   const validatedFields = forgotPasswordSchema.safeParse({
     email: formData.get("email"),
   });
@@ -24,20 +19,27 @@ export async function forgotPassword(
   const { email } = validatedFields.data;
 
   try {
-    const { error } = await (await supabase).auth.resetPasswordForEmail(email, {
-      redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/reset-password`,
+    const siteUrl =
+      process.env.NEXT_PUBLIC_SITE_URL ??
+      process.env.BETTER_AUTH_URL ??
+      "http://localhost:3000";
+
+    await auth.api.requestPasswordReset({
+      body: {
+        email,
+        redirectTo: `${siteUrl.replace(/\/+$/, "")}/reset-password`,
+      },
+      headers: await headers(),
     });
 
-    if (error) {
-      throw error;
-    }
-
     return {
+      errors: undefined,
       message: "Password reset email sent. Please check your inbox.",
     };
   } catch (error) {
     console.error("Forgot password error:", error);
     return {
+      errors: undefined,
       message: "An error occurred. Please try again later.",
     };
   }
