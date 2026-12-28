@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from "crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { redirect, RedirectType } from "next/navigation";
 import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
 import { getSession, getSessionRole } from "@/lib/auth-server";
@@ -241,11 +242,12 @@ export async function acceptStaffInvite(
   if (!parsed.success) {
     return {
       status: 400,
-      message: "Invalid invitation details.",
+      message: parsed.error.issues[0]?.message || "Invalid invitation details.",
     };
   }
 
   const tokenHash = hashToken(parsed.data.token);
+  let shouldRedirect = false;
 
   try {
     const [invite] = await db
@@ -297,6 +299,27 @@ export async function acceptStaffInvite(
         };
       }
 
+      const [acceptedInvite] = await db
+        .update(staffInvitations)
+        .set({
+          status: "accepted",
+          accepted_at: new Date(),
+        })
+        .where(
+          and(
+            eq(staffInvitations.id, invite.id),
+            eq(staffInvitations.status, "pending")
+          )
+        )
+        .returning({ id: staffInvitations.id });
+
+      if (!acceptedInvite) {
+        return {
+          status: 400,
+          message: "This invitation has already been accepted or revoked.",
+        };
+      }
+
       const nextRole =
         existingUser.role === "owner" ? "owner" : "staff";
 
@@ -309,80 +332,67 @@ export async function acceptStaffInvite(
         })
         .where(eq(user.id, existingUser.id));
 
+      revalidatePath("/", "layout");
+      shouldRedirect = true;
+    } else {
+      // New user accepting the invite must provide name and password.
+      const { full_name, password, confirm_password } = parsed.data;
+
+      if (!full_name || full_name.length < 2) {
+        return {
+          status: 400,
+          message: "Please enter your full name.",
+        };
+      }
+
+      if (!password || password.length < 8) {
+        return {
+          status: 400,
+          message: "Password must be at least 8 characters.",
+        };
+      }
+
+      if (password !== confirm_password) {
+        return {
+          status: 400,
+          message: "Passwords do not match.",
+        };
+      }
+
+      await auth.api.signUpEmail({
+        body: {
+          name: full_name,
+          email: inviteEmail,
+          password,
+        },
+        headers: await headers(),
+      });
+
+      await db
+        .update(user)
+        .set({
+          role: "staff",
+          emailVerified: true,
+          updatedAt: new Date(),
+        })
+        .where(sql`lower(${user.email}) = ${inviteEmail}`);
+
       await db
         .update(staffInvitations)
         .set({
           status: "accepted",
           accepted_at: new Date(),
         })
-        .where(eq(staffInvitations.id, invite.id));
+        .where(
+          and(
+            eq(staffInvitations.id, invite.id),
+            eq(staffInvitations.status, "pending")
+          )
+        );
 
       revalidatePath("/", "layout");
-
-      return {
-        status: 200,
-        redirectTo: "/staff",
-        message: "Welcome to Simukuza Staff! Redirecting...",
-      };
+      shouldRedirect = true;
     }
-
-    // New user accepting the invite must provide name and password.
-    const { full_name, password, confirm_password } = parsed.data;
-
-    if (!full_name || full_name.length < 2) {
-      return {
-        status: 400,
-        message: "Please enter your full name.",
-      };
-    }
-
-    if (!password || password.length < 8) {
-      return {
-        status: 400,
-        message: "Password must be at least 8 characters.",
-      };
-    }
-
-    if (password !== confirm_password) {
-      return {
-        status: 400,
-        message: "Passwords do not match.",
-      };
-    }
-
-    await auth.api.signUpEmail({
-      body: {
-        name: full_name,
-        email: inviteEmail,
-        password,
-      },
-      headers: await headers(),
-    });
-
-    await db
-      .update(user)
-      .set({
-        role: "staff",
-        emailVerified: true,
-        updatedAt: new Date(),
-      })
-      .where(sql`lower(${user.email}) = ${inviteEmail}`);
-
-    await db
-      .update(staffInvitations)
-      .set({
-        status: "accepted",
-        accepted_at: new Date(),
-      })
-      .where(eq(staffInvitations.id, invite.id));
-
-    revalidatePath("/", "layout");
-
-    return {
-      status: 200,
-      redirectTo: "/staff",
-      message: "Staff account created! Redirecting...",
-    };
   } catch (error) {
     if (error instanceof APIError) {
       return {
@@ -400,4 +410,13 @@ export async function acceptStaffInvite(
           : "An error occurred while accepting the invitation.",
     };
   }
+
+  if (shouldRedirect) {
+    redirect("/staff", RedirectType.replace);
+  }
+
+  return {
+    status: 500,
+    message: "An error occurred while accepting the invitation.",
+  };
 }

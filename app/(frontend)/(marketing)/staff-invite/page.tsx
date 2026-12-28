@@ -3,10 +3,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { eq, sql } from "drizzle-orm";
 import { connection } from "next/server";
-import { AlertCircle } from "lucide-react";
-import { getSession } from "@/lib/auth-server";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { getSession, getSessionRole } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { staffInvitations, user } from "@/lib/db/schema";
+import { isStaffOrOwner } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -36,6 +37,67 @@ function InvalidInviteCard({ message }: { message: string }) {
           </p>
         </CardContent>
         <CardFooter>
+          <Button asChild variant="outline" className="w-full">
+            <Link href="/">Back to Home</Link>
+          </Button>
+        </CardFooter>
+      </Card>
+    </div>
+  );
+}
+
+function AcceptedInviteCard({
+  isAcceptedStaffSession,
+  email,
+  signedInEmail,
+}: {
+  isAcceptedStaffSession: boolean;
+  email: string;
+  signedInEmail?: string | null;
+}) {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <div className="flex items-center gap-2 text-emerald-600">
+            <CheckCircle2 className="h-5 w-5" />
+            <CardTitle>Invitation Already Accepted</CardTitle>
+          </div>
+          <CardDescription>
+            {isAcceptedStaffSession
+              ? `Your staff access for ${email} is already active.`
+              : "This staff invitation has already been accepted."}
+          </CardDescription>
+        </CardHeader>
+        {!isAcceptedStaffSession && (
+          <CardContent>
+            <p className="text-sm text-gray-600">
+              If this is your account, sign in to access the Simukuza Staff
+              Portal.
+              {signedInEmail ? (
+                <>
+                  {" "}
+                  You are currently signed in as{" "}
+                  <strong>{signedInEmail}</strong>.
+                </>
+              ) : null}
+            </p>
+          </CardContent>
+        )}
+        <CardFooter className="flex flex-col gap-2">
+          <Button asChild className="w-full">
+            <Link
+              href={
+                isAcceptedStaffSession
+                  ? "/staff"
+                  : "/login?callbackUrl=%2Fstaff"
+              }
+            >
+              {isAcceptedStaffSession
+                ? "Go to Staff Portal"
+                : "Sign In to Staff Portal"}
+            </Link>
+          </Button>
           <Button asChild variant="outline" className="w-full">
             <Link href="/">Back to Home</Link>
           </Button>
@@ -76,9 +138,21 @@ async function StaffInviteLoader({
     return <InvalidInviteCard message="This invitation link is invalid." />;
   }
 
+  const inviteEmail = invite.email.trim().toLowerCase();
+
   if (invite.status === "accepted") {
+    const session = await getSession();
+    const isAcceptedStaffSession =
+      Boolean(session) &&
+      session!.user.email.trim().toLowerCase() === inviteEmail &&
+      isStaffOrOwner(getSessionRole(session));
+
     return (
-      <InvalidInviteCard message="This invitation has already been accepted." />
+      <AcceptedInviteCard
+        isAcceptedStaffSession={isAcceptedStaffSession}
+        email={invite.email}
+        signedInEmail={session?.user.email ?? null}
+      />
     );
   }
 
@@ -90,7 +164,6 @@ async function StaffInviteLoader({
     return <InvalidInviteCard message="This invitation link has expired." />;
   }
 
-  const inviteEmail = invite.email.trim().toLowerCase();
   const [[existingUser], session] = await Promise.all([
     db
       .select({ id: user.id })

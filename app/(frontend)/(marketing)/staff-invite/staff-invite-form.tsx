@@ -1,9 +1,8 @@
 "use client";
 
-import { startTransition, useActionState, useEffect } from "react";
+import { useActionState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, CircleDashed, ShieldCheck } from "lucide-react";
+import { AlertCircle, CircleDashed, ShieldCheck } from "lucide-react";
 import { acceptStaffInvite } from "@/actions/staff-invitations";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,18 +31,10 @@ export default function StaffInviteForm({
   isMatchingSignedInUser,
   signedInEmail,
 }: StaffInviteFormProps) {
-  const router = useRouter();
   const [state, formAction, isPending] = useActionState(
     acceptStaffInvite,
     null
   );
-
-  useEffect(() => {
-    if (state?.status === 200 && state.redirectTo) {
-      router.push(state.redirectTo);
-      router.refresh();
-    }
-  }, [state, router]);
 
   const loginHref = `/login?callbackUrl=${encodeURIComponent(
     `/staff-invite?token=${token}`
@@ -86,14 +77,7 @@ export default function StaffInviteForm({
               </Button>
             </div>
           ) : (
-            <form
-              action={(formData: FormData) => {
-                startTransition(() => {
-                  formAction(formData);
-                });
-              }}
-              className="space-y-4"
-            >
+            <form action={formAction} className="space-y-4">
               <input type="hidden" name="token" value={token} />
 
               {!hasExistingUser ? (
@@ -139,18 +123,19 @@ export default function StaffInviteForm({
               )}
 
               {state?.message && (
-                <div
-                  className={`flex items-center space-x-2 ${
-                    state.status >= 400 ? "text-red-600" : "text-green-600"
-                  }`}
-                  role="alert"
-                >
-                  {state.status >= 400 ? (
+                <div className="space-y-3">
+                  <div
+                    className="flex items-center space-x-2 text-red-600"
+                    role="alert"
+                  >
                     <AlertCircle size={16} />
-                  ) : (
-                    <CheckCircle2 size={16} />
+                    <span className="text-sm">{state.message}</span>
+                  </div>
+                  {state.needsLogin && (
+                    <Button asChild variant="outline" className="w-full">
+                      <Link href={loginHref}>Sign in as {email}</Link>
+                    </Button>
                   )}
-                  <span className="text-sm">{state.message}</span>
                 </div>
               )}
 
