@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { PlusCircle } from "lucide-react";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,13 +24,21 @@ async function StaffOverviewContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">
-          {isOwner(role) ? "Owner Overview" : "Staff Operations"}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Monitor pending approvals, dealerships, listings, and platform users.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {isOwner(role) ? "Owner Overview" : "Staff Operations"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Monitor pending approvals, dealerships, listings, and platform users.
+          </p>
+        </div>
+        <Button asChild>
+          <Link href="/staff/new-car">
+            <PlusCircle className="mr-2 h-4 w-4" />
+            Add New Car
+          </Link>
+        </Button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

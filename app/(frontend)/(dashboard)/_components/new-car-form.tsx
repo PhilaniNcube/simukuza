@@ -2,7 +2,7 @@
 
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 export function NewCarFormSkeleton() {
   return (
@@ -81,6 +81,7 @@ export default function NewCarForm({
 }: {
   makes: { id: number; name: string }[];
 }) {
+  const router = useRouter();
   const [state, formAction, isPending] = useActionState(addCar, null);
   const {
     register,
@@ -90,10 +91,13 @@ export default function NewCarForm({
     resolver: zodResolver(newCarSchema),
   });
 
-  if (state?.status === 200 && state.data?.id) {
-    const base = state.redirectBase || "/dashboard/cars";
-    redirect(`${base}/${state.data.id}`);
-  }
+  useEffect(() => {
+    if (state?.status === 200 && state.data?.id) {
+      const base = state.redirectBase || "/dashboard/cars";
+      router.push(`${base}/${state.data.id}`);
+      router.refresh();
+    }
+  }, [state, router]);
 
   return (
     <form

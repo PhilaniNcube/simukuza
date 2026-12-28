@@ -121,6 +121,7 @@ export async function addCar(prevState: unknown, formData: FormData) {
     revalidatePath("/dashboard");
     revalidatePath("/staff/approvals");
     revalidatePath("/staff/cars");
+    revalidatePath("/staff");
     revalidatePath("/cars");
 
     return {

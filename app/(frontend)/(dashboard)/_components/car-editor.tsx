@@ -12,7 +12,13 @@ import { getCarFeatures } from "@/lib/fetchers/features";
 import { normalizeListingStatus } from "@/lib/permissions";
 import { ResubmitListingButton } from "./car-row-actions";
 
-export async function CarEditor({ id }: { id: number }) {
+export async function CarEditor({
+  id,
+  backHref = "/dashboard/cars",
+}: {
+  id: number;
+  backHref?: string;
+}) {
   const [car, makes, images, features] = await Promise.all([
     getMyCar(id),
     getMakes(),
@@ -27,7 +33,7 @@ export async function CarEditor({ id }: { id: number }) {
           Car not found or you do not have permission to edit it
         </h1>
         <Button asChild variant="outline" size="sm">
-          <Link href="/dashboard/cars">Back to Cars</Link>
+          <Link href={backHref}>Back to Cars</Link>
         </Button>
       </div>
     );

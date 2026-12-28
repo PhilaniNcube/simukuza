@@ -36,7 +36,7 @@ async function StaffCarEditorLoader({
           />
         </div>
       ) : null}
-      <CarEditor id={carId} />
+      <CarEditor id={carId} backHref="/staff/cars" />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { PlusCircle } from "lucide-react";
 import { connection } from "next/server";
 import { ListingStatusBadge, RoleBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
@@ -140,7 +141,15 @@ export default function StaffCarsPage({
 }) {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold text-gray-900">All Vehicles</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold text-gray-900">All Vehicles</h1>
+        <Button asChild size="sm">
+          <Link href="/staff/new-car">
+            <PlusCircle className="mr-2 h-4 w-4" />
+            Add New Car
+          </Link>
+        </Button>
+      </div>
       <Suspense fallback={<Skeleton className="h-72 w-full" />}>
         <StaffCarsList searchParams={searchParams} />
       </Suspense>
