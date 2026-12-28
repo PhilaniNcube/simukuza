@@ -1,9 +1,14 @@
-import * as React from "react"
-import { Car } from "lucide-react"
-
+import * as React from "react";
+import Link from "next/link";
+import { Car, ExternalLink, LogOut } from "lucide-react";
+import { logout } from "@/actions/logout";
+import DashboardItem from "@/app/(frontend)/(dashboard)/_components/dashboard-item";
+import { RoleBadge } from "@/components/status-badges";
+import { Button } from "@/components/ui/button";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
@@ -12,13 +17,23 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
-} from "@/components/ui/sidebar"
-import Link from "next/link"
-import DashboardItem from "@/app/(frontend)/(dashboard)/_components/dashboard-item"
+} from "@/components/ui/sidebar";
+import type { UserRole } from "@/lib/permissions";
 
-// This is sample data.
-const data = {
-  navMain: [
+type AppSidebarProps = React.ComponentProps<typeof Sidebar> & {
+  role?: UserRole;
+  user?: {
+    name: string;
+    email: string;
+  };
+};
+
+export function AppSidebar({
+  role = "seller",
+  user,
+  ...props
+}: AppSidebarProps) {
+  const navMain = [
     {
       title: "Dashboard",
       url: "/dashboard",
@@ -29,21 +44,24 @@ const data = {
         },
       ],
     },
+    ...(role === "dealership"
+      ? [
+          {
+            title: "Dealership",
+            url: "/dashboard/dealership",
+          },
+        ]
+      : []),
     {
-      title: "Dealership",
-      url: "/dashboard/dealership",
-    },
-    {
-      title: "Cars",
+      title: "My Cars",
       url: "/dashboard/cars",
     },
+    {
+      title: "Inquiries",
+      url: "/dashboard/inquiries",
+    },
+  ];
 
-
-
-  ],
-}
-
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar variant="floating" {...props}>
       <SidebarHeader>
@@ -56,7 +74,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 </div>
                 <div className="flex flex-col gap-0.5 leading-none">
                   <span className="font-semibold">Simukuza Automotive</span>
-
+                  <span className="text-xs text-muted-foreground">
+                    Seller Portal
+                  </span>
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -66,19 +86,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu className="gap-2">
-            {data.navMain.map((item) => (
+            {navMain.map((item) => (
               <SidebarMenuItem key={item.title}>
                 <SidebarMenuButton asChild>
-                  <DashboardItem href={item.url} >
-                    {item.title}
-                  </DashboardItem>
+                  <DashboardItem href={item.url}>{item.title}</DashboardItem>
                 </SidebarMenuButton>
                 {item.items?.length ? (
                   <SidebarMenuSub className="ml-0 border-l-0 px-1.5">
-                    {item.items.map((item) => (
-                      <SidebarMenuSubItem key={item.title}>
-                        <SidebarMenuSubButton asChild >
-                          <DashboardItem href={item.url}>{item.title}</DashboardItem>
+                    {item.items.map((subItem) => (
+                      <SidebarMenuSubItem key={subItem.title}>
+                        <SidebarMenuSubButton asChild>
+                          <DashboardItem href={subItem.url}>
+                            {subItem.title}
+                          </DashboardItem>
                         </SidebarMenuSubButton>
                       </SidebarMenuSubItem>
                     ))}
@@ -89,6 +109,38 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter className="gap-2 border-t p-3">
+        {user ? (
+          <div className="space-y-1.5 px-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-sm font-medium">{user.name}</p>
+              <RoleBadge role={role} />
+            </div>
+            <p className="truncate text-xs text-muted-foreground">
+              {user.email}
+            </p>
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-1.5">
+          <Button asChild variant="outline" size="sm" className="justify-start">
+            <Link href="/">
+              <ExternalLink className="mr-2 h-3.5 w-3.5" />
+              Back to Storefront
+            </Link>
+          </Button>
+          <form action={logout}>
+            <Button
+              type="submit"
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start text-red-600 hover:bg-red-50 hover:text-red-700"
+            >
+              <LogOut className="mr-2 h-3.5 w-3.5" />
+              Sign Out
+            </Button>
+          </form>
+        </div>
+      </SidebarFooter>
     </Sidebar>
-  )
+  );
 }

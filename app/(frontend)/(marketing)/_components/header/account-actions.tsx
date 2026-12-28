@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { LayoutDashboard, UserCircle } from "lucide-react";
+import { LayoutDashboard, ShieldCheck, UserCircle } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-server";
+import {
+  isSellerOrDealership,
+  isStaffOrOwner,
+  normalizeRole,
+} from "@/lib/permissions";
 import { MobileSignOutForm, UserMenu } from "./user-menu";
 import styles from "./header.module.css";
 
@@ -17,6 +22,7 @@ export async function DesktopAccountActions() {
   const user = await getCurrentUser();
 
   if (user) {
+    const role = normalizeRole((user as { role?: string | null }).role);
     return (
       <UserMenu
         user={{
@@ -24,6 +30,7 @@ export async function DesktopAccountActions() {
           name: user.name,
           email: user.email,
           image: user.image,
+          role,
         }}
       />
     );
@@ -46,6 +53,18 @@ export async function MobileAccountActions() {
   const user = await getCurrentUser();
 
   if (user) {
+    const role = normalizeRole((user as { role?: string | null }).role);
+    const portalHref = isStaffOrOwner(role)
+      ? "/staff"
+      : isSellerOrDealership(role)
+        ? "/dashboard"
+        : "/account";
+    const portalLabel = isStaffOrOwner(role)
+      ? "Staff Portal"
+      : isSellerOrDealership(role)
+        ? "Seller Dashboard"
+        : "My Account";
+
     return (
       <div className={styles.mobileAuthStack}>
         <div className={styles.mobileUserCard}>
@@ -57,10 +76,19 @@ export async function MobileAccountActions() {
             <p className={styles.userDropdownEmail}>{user.email}</p>
           </div>
         </div>
-        <Link href="/dashboard" className={styles.mobilePrimaryAction}>
-          <LayoutDashboard size={17} aria-hidden="true" />
-          <span>Dashboard</span>
+        <Link href={portalHref} className={styles.mobilePrimaryAction}>
+          {isStaffOrOwner(role) ? (
+            <ShieldCheck size={17} aria-hidden="true" />
+          ) : (
+            <LayoutDashboard size={17} aria-hidden="true" />
+          )}
+          <span>{portalLabel}</span>
         </Link>
+        {portalHref !== "/account" ? (
+          <Link href="/account" className={styles.mobileSecondaryAction}>
+            My Account
+          </Link>
+        ) : null}
         <MobileSignOutForm />
       </div>
     );

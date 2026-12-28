@@ -2,9 +2,10 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getSession, getSessionRole } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { carImages, cars } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth-server";
+import { hasPermission } from "@/lib/permissions";
 import { deleteObject, uploadObject } from "@/lib/r2";
 import { newCarImageSchema } from "@/utils/types";
 
@@ -18,6 +19,18 @@ export async function uploadImage(prevState: unknown, formData: FormData) {
       status: 401,
       error: "Unauthorized",
       message: "You must be logged in to upload images",
+    };
+  }
+
+  const role = getSessionRole(session);
+  const canUpdateAny = hasPermission(role, { car: ["update:any"] });
+  const canUpdateOwn = hasPermission(role, { car: ["update:own"] });
+
+  if (!canUpdateAny && !canUpdateOwn) {
+    return {
+      status: 403,
+      error: "Forbidden",
+      message: "You do not have permission to upload images for this car",
     };
   }
 
@@ -60,7 +73,11 @@ export async function uploadImage(prevState: unknown, formData: FormData) {
   const [car] = await db
     .select({ id: cars.id })
     .from(cars)
-    .where(and(eq(cars.id, carId), eq(cars.user_id, session.user.id)))
+    .where(
+      canUpdateAny
+        ? eq(cars.id, carId)
+        : and(eq(cars.id, carId), eq(cars.user_id, session.user.id))
+    )
     .limit(1);
 
   if (!car) {
@@ -120,6 +137,8 @@ export async function uploadImage(prevState: unknown, formData: FormData) {
       .returning();
 
     revalidatePath(`/dashboard/cars/${validatedFields.data.car_id}`);
+    revalidatePath(`/staff/cars/${validatedFields.data.car_id}`);
+    revalidatePath(`/cars/${validatedFields.data.car_id}`);
 
     return {
       status: 200,

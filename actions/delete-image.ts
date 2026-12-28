@@ -2,9 +2,10 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getSession, getSessionRole } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { carImages, cars } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth-server";
+import { hasPermission } from "@/lib/permissions";
 import { deleteObject } from "@/lib/r2";
 
 export async function deleteImage(car_id: number, image_url: string) {
@@ -17,10 +18,25 @@ export async function deleteImage(car_id: number, image_url: string) {
     };
   }
 
+  const role = getSessionRole(session);
+  const canUpdateAny = hasPermission(role, { car: ["update:any"] });
+  const canUpdateOwn = hasPermission(role, { car: ["update:own"] });
+
+  if (!canUpdateAny && !canUpdateOwn) {
+    return {
+      status: 403,
+      message: "You do not have permission to delete images for this car",
+    };
+  }
+
   const [car] = await db
     .select({ id: cars.id })
     .from(cars)
-    .where(and(eq(cars.id, car_id), eq(cars.user_id, session.user.id)))
+    .where(
+      canUpdateAny
+        ? eq(cars.id, car_id)
+        : and(eq(cars.id, car_id), eq(cars.user_id, session.user.id))
+    )
     .limit(1);
 
   if (!car) {
@@ -47,6 +63,8 @@ export async function deleteImage(car_id: number, image_url: string) {
     }
 
     revalidatePath(`/dashboard/cars/${car_id}`);
+    revalidatePath(`/staff/cars/${car_id}`);
+    revalidatePath(`/cars/${car_id}`);
 
     return {
       status: 200,

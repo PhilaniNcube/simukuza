@@ -2,9 +2,10 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getSession, getSessionRole } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { cars } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth-server";
+import { hasPermission } from "@/lib/permissions";
 import { updateCarSchema } from "@/utils/types";
 
 export async function updateCar(prevState: unknown, formData: FormData) {
@@ -40,7 +41,28 @@ export async function updateCar(prevState: unknown, formData: FormData) {
     };
   }
 
+  const role = getSessionRole(session);
+  const canUpdateAny = hasPermission(role, { car: ["update:any"] });
+  const canUpdateOwn = hasPermission(role, { car: ["update:own"] });
+
+  if (!canUpdateAny && !canUpdateOwn) {
+    return {
+      status: 403,
+      errors: undefined,
+      message: "You do not have permission to update cars",
+    };
+  }
+
   try {
+    const whereClause = canUpdateAny
+      ? eq(cars.id, validatedFields.data.id)
+      : and(
+          eq(cars.id, validatedFields.data.id),
+          eq(cars.user_id, session.user.id)
+        );
+
+    // Note: listing_status is intentionally untouched so seller edits to
+    // already-published listings stay live.
     const [data] = await db
       .update(cars)
       .set({
@@ -56,12 +78,7 @@ export async function updateCar(prevState: unknown, formData: FormData) {
         condition: validatedFields.data.condition,
         updated_at: new Date().toISOString(),
       })
-      .where(
-        and(
-          eq(cars.id, validatedFields.data.id),
-          eq(cars.user_id, session.user.id)
-        )
-      )
+      .where(whereClause)
       .returning();
 
     if (!data) {
@@ -73,8 +90,11 @@ export async function updateCar(prevState: unknown, formData: FormData) {
     }
 
     revalidatePath(`/dashboard/cars/${data.id}`, "page");
+    revalidatePath(`/staff/cars/${data.id}`, "page");
     revalidatePath("/dashboard/cars");
+    revalidatePath("/staff/cars");
     revalidatePath("/cars");
+    revalidatePath(`/cars/${data.id}`);
 
     return {
       status: 200,

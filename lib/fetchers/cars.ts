@@ -1,16 +1,20 @@
-import { and, desc, eq, gte, inArray, like, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lte, or } from "drizzle-orm";
 import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { carFeatures, carImages, cars } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth-server";
+import { getSession, getSessionRole } from "@/lib/auth-server";
+import { isStaffOrOwner } from "@/lib/permissions";
 import { getPublicImageUrl } from "@/lib/storage";
 
 export async function getCars() {
   await connection();
 
   try {
-    return await db.select().from(cars).where(eq(cars.sold, false));
+    return await db
+      .select()
+      .from(cars)
+      .where(and(eq(cars.sold, false), eq(cars.listing_status, "published")));
   } catch (error) {
     unstable_rethrow(error);
     console.error("Failed to fetch cars:", error);
@@ -25,7 +29,7 @@ export async function getCarsWithImages(limit?: number) {
     const availableCars = await db
       .select()
       .from(cars)
-      .where(eq(cars.sold, false))
+      .where(and(eq(cars.sold, false), eq(cars.listing_status, "published")))
       .orderBy(desc(cars.created_at))
       .limit(limit ?? 1000);
 
@@ -90,6 +94,34 @@ export async function getMyCars() {
   }
 }
 
+export async function getMyCar(id: number) {
+  if (!Number.isFinite(id)) {
+    return null;
+  }
+
+  await connection();
+
+  try {
+    const session = await getSession();
+
+    if (!session) {
+      return null;
+    }
+
+    const role = getSessionRole(session);
+    const whereClause = isStaffOrOwner(role)
+      ? eq(cars.id, id)
+      : and(eq(cars.id, id), eq(cars.user_id, session.user.id));
+
+    const [car] = await db.select().from(cars).where(whereClause).limit(1);
+    return car ?? null;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Failed to fetch owned car:", error);
+    return null;
+  }
+}
+
 export async function getCar(id: number) {
   if (!Number.isFinite(id)) {
     return null;
@@ -119,6 +151,19 @@ export async function getCarWithImages(id: number) {
 
     if (!car) {
       return null;
+    }
+
+    // Only allow viewing unapproved cars to their owner or Simukuza staff/owner.
+    if (car.listing_status !== "published") {
+      const session = await getSession();
+      const role = getSessionRole(session);
+      const canPreview =
+        Boolean(session) &&
+        (car.user_id === session?.user.id || isStaffOrOwner(role));
+
+      if (!canPreview) {
+        return null;
+      }
     }
 
     const [images, features] = await Promise.all([
@@ -151,7 +196,13 @@ async function getCarsByCondition(condition: string) {
     const rows = await db
       .select()
       .from(cars)
-      .where(and(eq(cars.condition, condition), eq(cars.sold, false)));
+      .where(
+        and(
+          eq(cars.condition, condition),
+          eq(cars.sold, false),
+          eq(cars.listing_status, "published")
+        )
+      );
 
     if (rows.length === 0) {
       return { cars: [], count: 0 };
@@ -249,6 +300,8 @@ export async function searchCars(
       .from(cars)
       .where(
         and(
+          eq(cars.listing_status, "published"),
+          eq(cars.sold, false),
           like(cars.make, `%${make}%`),
           like(cars.model, `%${model}%`),
           gte(cars.price, minPrice),
@@ -257,7 +310,10 @@ export async function searchCars(
           lte(cars.mileage, maxMileage),
           gte(cars.year, minYear),
           lte(cars.year, maxYear),
-          like(cars.condition, `%${conditionQuery}%`)
+          or(
+            like(cars.condition, `%${conditionQuery}%`),
+            eq(cars.condition, conditionQuery)
+          )
         )
       );
 

@@ -13,6 +13,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "auth:generate": "auth generate --config lib/auth.ts",
+    "auth:seed-owner": "node --env-file=.env.local scripts/seed-owner.ts",
     "cms:generate-types": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/payload/bin.js --disable-transpile generate:types",
     "cms:generate-importmap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/payload/bin.js --disable-transpile generate:importmap",
     "cms:migrate:create": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/payload/bin.js --disable-transpile migrate:create",

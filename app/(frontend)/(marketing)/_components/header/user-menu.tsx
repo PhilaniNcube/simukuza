@@ -3,8 +3,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
-import { ChevronDown, LayoutDashboard, Loader2, LogOut } from "lucide-react";
+import {
+  ChevronDown,
+  LayoutDashboard,
+  Loader2,
+  LogOut,
+  ShieldCheck,
+  UserCircle,
+} from "lucide-react";
 import { logout } from "@/actions/logout";
+import { isSellerOrDealership, isStaffOrOwner } from "@/lib/permissions";
 import type { SessionUser } from "@/utils/types";
 import styles from "./header.module.css";
 
@@ -129,14 +137,36 @@ export function UserMenu({ user }: { user: SessionUser }) {
             <p className={styles.userDropdownName}>{user.name}</p>
             <p className={styles.userDropdownEmail}>{user.email}</p>
           </div>
+          {isStaffOrOwner(user.role) ? (
+            <Link
+              href="/staff"
+              role="menuitem"
+              className={styles.userMenuItem}
+              onNavigate={() => setOpen(false)}
+            >
+              <ShieldCheck size={16} aria-hidden="true" />
+              <span>Staff Portal</span>
+            </Link>
+          ) : null}
+          {isSellerOrDealership(user.role) ? (
+            <Link
+              href="/dashboard"
+              role="menuitem"
+              className={styles.userMenuItem}
+              onNavigate={() => setOpen(false)}
+            >
+              <LayoutDashboard size={16} aria-hidden="true" />
+              <span>Seller Dashboard</span>
+            </Link>
+          ) : null}
           <Link
-            href="/dashboard"
+            href="/account"
             role="menuitem"
             className={styles.userMenuItem}
             onNavigate={() => setOpen(false)}
           >
-            <LayoutDashboard size={16} aria-hidden="true" />
-            <span>Dashboard</span>
+            <UserCircle size={16} aria-hidden="true" />
+            <span>My Account</span>
           </Link>
           <form action={logout}>
             <DesktopSignOutButton />

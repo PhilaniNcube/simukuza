@@ -5,6 +5,7 @@ import {
   sqliteTable,
   text,
   index,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
 /* -------------------------------------------------------------------------- */
@@ -19,6 +20,10 @@ export const user = sqliteTable("user", {
     .default(false)
     .notNull(),
   image: text("image"),
+  role: text("role").default("buyer").notNull(),
+  banned: integer("banned", { mode: "boolean" }).default(false).notNull(),
+  banReason: text("ban_reason"),
+  banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
@@ -42,6 +47,7 @@ export const session = sqliteTable(
       .notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
+    impersonatedBy: text("impersonated_by"),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -127,20 +133,29 @@ export const carMakes = sqliteTable("car_makes", {
   name: text("name").notNull().unique(),
 });
 
-export const dealerships = sqliteTable("dealerships", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  profile_id: text("profile_id").references(() => user.id, {
-    onDelete: "set null",
-  }),
-  name: text("name").notNull(),
-  email: text("email").notNull(),
-  contact_number: text("contact_number"),
-  location: text("location"),
-  created_at: text("created_at")
-    .notNull()
-    .default(sql`CURRENT_TIMESTAMP`),
-  updated_at: text("updated_at"),
-});
+export const dealerships = sqliteTable(
+  "dealerships",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    profile_id: text("profile_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    contact_number: text("contact_number"),
+    location: text("location"),
+    status: text("status").default("pending").notNull(),
+    verified_by: text("verified_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    verified_at: text("verified_at"),
+    created_at: text("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: text("updated_at"),
+  },
+  (table) => [uniqueIndex("dealerships_profile_id_unique").on(table.profile_id)]
+);
 
 export const cars = sqliteTable(
   "cars",
@@ -164,6 +179,12 @@ export const cars = sqliteTable(
       onDelete: "set null",
     }),
     image_url: text("image_url"),
+    listing_status: text("listing_status").default("published").notNull(),
+    rejection_reason: text("rejection_reason"),
+    reviewed_by: text("reviewed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    reviewed_at: text("reviewed_at"),
     created_at: text("created_at")
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -172,6 +193,7 @@ export const cars = sqliteTable(
   (table) => [
     index("cars_user_id_idx").on(table.user_id),
     index("cars_condition_idx").on(table.condition),
+    index("cars_listing_status_idx").on(table.listing_status),
   ]
 );
 
@@ -246,6 +268,29 @@ export const reviews = sqliteTable("reviews", {
     .default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const staffInvitations = sqliteTable(
+  "staff_invitations",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    token_hash: text("token_hash").notNull().unique(),
+    role: text("role").default("staff").notNull(),
+    invited_by: text("invited_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status").default("pending").notNull(),
+    expires_at: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    accepted_at: integer("accepted_at", { mode: "timestamp_ms" }),
+    created_at: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index("staff_invitations_email_idx").on(table.email),
+    index("staff_invitations_status_idx").on(table.status),
+  ]
+);
+
 export const carsRelations = relations(cars, ({ one, many }) => ({
   owner: one(user, {
     fields: [cars.user_id],
@@ -294,6 +339,7 @@ export type CarImage = typeof carImages.$inferSelect;
 export type CarFeature = typeof carFeatures.$inferSelect;
 export type CarMake = typeof carMakes.$inferSelect;
 export type Dealership = typeof dealerships.$inferSelect;
+export type StaffInvitation = typeof staffInvitations.$inferSelect;
 
 export type CarWithImages = Car & {
   car_images: { image_url: string }[];

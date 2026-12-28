@@ -1,9 +1,11 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getSession, getSessionRole } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { dealerships } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth-server";
+import { hasPermission } from "@/lib/permissions";
 import { newDealershipSchema } from "@/utils/types";
 
 export async function addDealership(prevState: unknown, formData: FormData) {
@@ -32,7 +34,37 @@ export async function addDealership(prevState: unknown, formData: FormData) {
     };
   }
 
+  const role = getSessionRole(session);
+  const canManageOwn = hasPermission(role, { dealership: ["manage:own"] });
+  const canManageAny = hasPermission(role, { dealership: ["manage:any"] });
+
+  if (!canManageOwn && !canManageAny) {
+    return {
+      fieldErrors: undefined,
+      errors: {
+        general: "Only dealership accounts can register a dealership profile.",
+      },
+      success: false,
+    };
+  }
+
   try {
+    const [existing] = await db
+      .select({ id: dealerships.id })
+      .from(dealerships)
+      .where(eq(dealerships.profile_id, session.user.id))
+      .limit(1);
+
+    if (existing) {
+      return {
+        fieldErrors: undefined,
+        errors: {
+          general: "Each dealership account can only manage one dealership.",
+        },
+        success: false,
+      };
+    }
+
     const [data] = await db
       .insert(dealerships)
       .values({
@@ -41,10 +73,14 @@ export async function addDealership(prevState: unknown, formData: FormData) {
         email: validatedFields.data.email,
         location: validatedFields.data.location,
         profile_id: session.user.id,
+        status: "pending",
       })
       .returning();
 
     revalidatePath("/dashboard/dealership");
+    revalidatePath("/dashboard");
+    revalidatePath("/staff/dealerships");
+    revalidatePath("/staff/approvals");
 
     return {
       fieldErrors: undefined,

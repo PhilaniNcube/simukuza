@@ -1,9 +1,11 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getSession, getSessionRole } from "@/lib/auth-server";
 import { db } from "@/lib/db";
-import { carFeatures } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth-server";
+import { carFeatures, cars } from "@/lib/db/schema";
+import { hasPermission } from "@/lib/permissions";
 import { newCarFeatureSchema } from "@/utils/types";
 
 export async function addFeature(prevState: unknown, formData: FormData) {
@@ -32,9 +34,41 @@ export async function addFeature(prevState: unknown, formData: FormData) {
     };
   }
 
+  const role = getSessionRole(session);
+  const canUpdateAny = hasPermission(role, { car: ["update:any"] });
+  const canUpdateOwn = hasPermission(role, { car: ["update:own"] });
+
+  if (!canUpdateAny && !canUpdateOwn) {
+    return {
+      status: 403,
+      errors: undefined,
+      data: undefined,
+      message: "You do not have permission to edit this car",
+    };
+  }
+
   const { car_id, feature } = validatedFields.data;
 
   try {
+    const [car] = await db
+      .select({ id: cars.id })
+      .from(cars)
+      .where(
+        canUpdateAny
+          ? eq(cars.id, car_id)
+          : and(eq(cars.id, car_id), eq(cars.user_id, session.user.id))
+      )
+      .limit(1);
+
+    if (!car) {
+      return {
+        status: 404,
+        errors: undefined,
+        data: undefined,
+        message: "Car not found or you do not have permission to edit it",
+      };
+    }
+
     const [data] = await db
       .insert(carFeatures)
       .values({
@@ -44,6 +78,8 @@ export async function addFeature(prevState: unknown, formData: FormData) {
       .returning();
 
     revalidatePath(`/dashboard/cars/${car_id}`);
+    revalidatePath(`/staff/cars/${car_id}`);
+    revalidatePath(`/cars/${car_id}`);
 
     return {
       status: 200,

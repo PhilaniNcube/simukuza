@@ -90,8 +90,9 @@ export default function NewCarForm({
     resolver: zodResolver(newCarSchema),
   });
 
-  if (state?.status === 200) {
-    redirect(`/dashboard/cars/${state.data?.id}`);
+  if (state?.status === 200 && state.data?.id) {
+    const base = state.redirectBase || "/dashboard/cars";
+    redirect(`${base}/${state.data.id}`);
   }
 
   return (

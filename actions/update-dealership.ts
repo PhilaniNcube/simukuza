@@ -2,9 +2,10 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getSession, getSessionRole } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { dealerships } from "@/lib/db/schema";
-import { getSession } from "@/lib/auth-server";
+import { hasPermission } from "@/lib/permissions";
 import { updateDealershipSchema } from "@/utils/types";
 
 export async function updateDealership(prevState: unknown, formData: FormData) {
@@ -34,7 +35,26 @@ export async function updateDealership(prevState: unknown, formData: FormData) {
     };
   }
 
+  const role = getSessionRole(session);
+  const canManageAny = hasPermission(role, { dealership: ["manage:any"] });
+  const canManageOwn = hasPermission(role, { dealership: ["manage:own"] });
+
+  if (!canManageAny && !canManageOwn) {
+    return {
+      fieldErrors: undefined,
+      errors: { general: "You do not have permission to update a dealership" },
+      success: false,
+    };
+  }
+
   try {
+    const whereClause = canManageAny
+      ? eq(dealerships.id, validatedFields.data.id)
+      : and(
+          eq(dealerships.id, validatedFields.data.id),
+          eq(dealerships.profile_id, session.user.id)
+        );
+
     const [data] = await db
       .update(dealerships)
       .set({
@@ -44,12 +64,7 @@ export async function updateDealership(prevState: unknown, formData: FormData) {
         location: validatedFields.data.location,
         updated_at: new Date().toISOString(),
       })
-      .where(
-        and(
-          eq(dealerships.id, validatedFields.data.id),
-          eq(dealerships.profile_id, session.user.id)
-        )
-      )
+      .where(whereClause)
       .returning();
 
     if (!data) {
@@ -64,6 +79,7 @@ export async function updateDealership(prevState: unknown, formData: FormData) {
     }
 
     revalidatePath("/dashboard/dealership");
+    revalidatePath("/staff/dealerships");
 
     return {
       fieldErrors: undefined,

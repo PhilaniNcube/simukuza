@@ -1,14 +1,20 @@
+import Link from "next/link";
 import AddCarFeature from "@/app/(frontend)/(dashboard)/_components/add-car-feature";
 import UpdateCarForm from "@/app/(frontend)/(dashboard)/_components/update-car-form";
 import ImageUpload from "@/app/(frontend)/(dashboard)/_components/upload-image";
+import { ListingStatusBadge } from "@/components/status-badges";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMakes } from "@/lib/fetchers/car-makes";
-import { getCar, getCarImages } from "@/lib/fetchers/cars";
+import { getCarImages, getMyCar } from "@/lib/fetchers/cars";
 import { getCarFeatures } from "@/lib/fetchers/features";
+import { normalizeListingStatus } from "@/lib/permissions";
+import { ResubmitListingButton } from "./car-row-actions";
 
 export async function CarEditor({ id }: { id: number }) {
   const [car, makes, images, features] = await Promise.all([
-    getCar(id),
+    getMyCar(id),
     getMakes(),
     getCarImages(id),
     getCarFeatures(id),
@@ -16,17 +22,52 @@ export async function CarEditor({ id }: { id: number }) {
 
   if (!car) {
     return (
-      <div>
-        <h1 className="text-lg font-semibold text-gray-800">Car not found</h1>
+      <div className="space-y-3">
+        <h1 className="text-lg font-semibold text-gray-800">
+          Car not found or you do not have permission to edit it
+        </h1>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/dashboard/cars">Back to Cars</Link>
+        </Button>
       </div>
     );
   }
 
+  const listingStatus = normalizeListingStatus(car.listing_status);
+
   return (
-    <div>
-      <h1 className="text-lg font-semibold text-gray-800">
-        {car.make} {car.model}
-      </h1>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold text-gray-800">
+          {car.year} {car.make} {car.model}
+        </h1>
+        <ListingStatusBadge status={listingStatus} />
+      </div>
+
+      {listingStatus === "pending_review" ? (
+        <Alert>
+          <AlertTitle>Pending Simukuza Staff Approval</AlertTitle>
+          <AlertDescription>
+            This listing is hidden from public buyers until a Simukuza staff
+            member approves it. You can still upload photos and add features
+            while waiting.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {listingStatus === "rejected" ? (
+        <Alert variant="destructive">
+          <AlertTitle>Listing Rejected</AlertTitle>
+          <AlertDescription className="space-y-3">
+            <p>
+              {car.rejection_reason ||
+                "Please update the listing details and resubmit for review."}
+            </p>
+            <ResubmitListingButton carId={car.id} />
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
           <UpdateCarForm car={car} makes={makes} />

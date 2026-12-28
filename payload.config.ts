@@ -56,6 +56,7 @@ const existingTables = {
   car_listings: appSchema.carListings,
   inquiries: appSchema.inquiries,
   reviews: appSchema.reviews,
+  staff_invitations: appSchema.staffInvitations,
 } as unknown as Record<string, SQLiteTable>;
 
 export default buildConfig({

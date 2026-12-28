@@ -1,21 +1,38 @@
-import { Suspense, ReactNode } from "react";
-import { redirect } from "next/navigation";
+import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { AppSidebar } from "@/components/app-sidebar";
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { getSession } from "@/lib/auth-server";
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { requireRole } from "@/lib/auth-server";
 
 async function DashboardAuthGate() {
   await connection();
-  const session = await getSession();
-
-  if (!session) {
-    redirect("/login");
-  }
-
+  await requireRole(["seller", "dealership"]);
   return null;
+}
+
+async function DashboardSidebarLoader() {
+  await connection();
+  const { user, role } = await requireRole(["seller", "dealership"]);
+  return (
+    <AppSidebar
+      role={role}
+      user={{ name: user.name, email: user.email }}
+    />
+  );
 }
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
@@ -30,7 +47,15 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
       <Suspense fallback={null}>
         <DashboardAuthGate />
       </Suspense>
-      <AppSidebar />
+      <Suspense
+        fallback={
+          <div className="hidden w-[19rem] shrink-0 p-4 md:block">
+            <Skeleton className="h-full w-full rounded-lg" />
+          </div>
+        }
+      >
+        <DashboardSidebarLoader />
+      </Suspense>
       <SidebarInset>
         <header className="flex h-16 shrink-0 items-center gap-2 px-4">
           <SidebarTrigger className="-ml-1" />
@@ -38,11 +63,13 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem className="hidden md:block">
-                <BreadcrumbLink href="/dashboard">Dashboard</BreadcrumbLink>
+                <BreadcrumbLink href="/dashboard">
+                  Seller Dashboard
+                </BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>
-                <BreadcrumbPage>Cars</BreadcrumbPage>
+                <BreadcrumbPage>Inventory</BreadcrumbPage>
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
